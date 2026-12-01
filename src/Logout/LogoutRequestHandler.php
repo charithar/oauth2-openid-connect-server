@@ -7,6 +7,8 @@ namespace Charithar\OpenIDConnectServer\Logout;
 use Charithar\OpenIDConnectServer\Entities\ClaimsAwareClientEntityInterface;
 use Charithar\OpenIDConnectServer\Keys\SigningAlgorithm;
 use Charithar\OpenIDConnectServer\Keys\SigningKeyRepositoryInterface;
+use DateInterval;
+use DateTimeImmutable;
 
 use function in_array;
 use function is_string;
@@ -21,7 +23,6 @@ use Lcobucci\JWT\Token\UnsupportedHeaderFound;
 use Lcobucci\JWT\UnencryptedToken;
 use Lcobucci\JWT\Validation\Constraint\IssuedBy;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
-use Lcobucci\JWT\Validation\Constraint\StrictValidAt;
 use Lcobucci\JWT\Validation\RequiredConstraintsViolated;
 use Lcobucci\JWT\Validation\Validator;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
@@ -34,24 +35,33 @@ use function rawurlencode;
 use function str_contains;
 
 /**
- * OIDC RP-Initiated Logout 1.0. Validates id_token_hint (signature, issuer,
- * expiry), resolves the client from its `aud` claim, and only redirects to
- * a post_logout_redirect_uri that client has explicitly registered - an
- * unregistered or missing redirect target still logs the user out (via
- * LogoutSessionHandlerInterface) but responds 200 instead of redirecting,
- * rather than becoming an open redirect.
+ * OIDC RP-Initiated Logout 1.0. Validates id_token_hint (signature and
+ * issuer, deliberately not expiry - see handle()), resolves the client from
+ * its `aud` claim, and only redirects to a post_logout_redirect_uri that
+ * client has explicitly registered - an unregistered or missing redirect
+ * target still logs the user out (via LogoutSessionHandlerInterface) but
+ * responds 200 instead of redirecting, rather than becoming an open redirect.
+ *
+ * Optionally, $maxHintAge caps how old (by `iat`) an accepted hint may be.
+ * Hints travel in GET query strings and so leak through access logs and
+ * `Referer`; without a cap a leaked hint stays usable for as long as its
+ * signing key is active. Default null keeps that unbounded behavior.
  */
 final class LogoutRequestHandler implements RequestHandlerInterface
 {
     /**
      * @param non-empty-string $issuer
+     * @param DateInterval|null $maxHintAge Reject hints whose `iat` is older
+     *                                      than this (or that carry no `iat`).
+     *                                      Null: no age limit.
      */
     public function __construct(
         private readonly ClientRepositoryInterface $clientRepository,
         private readonly SigningKeyRepositoryInterface $signingKeyRepository,
         private readonly string $issuer,
         private readonly ResponseFactoryInterface $responseFactory,
-        private readonly ?LogoutSessionHandlerInterface $sessionHandler = null
+        private readonly ?LogoutSessionHandlerInterface $sessionHandler = null,
+        private readonly ?DateInterval $maxHintAge = null
     ) {
     }
 
@@ -98,6 +108,13 @@ final class LogoutRequestHandler implements RequestHandlerInterface
             return $this->responseFactory->createResponse(403);
         }
 
+        // No time-based constraint: an id_token usually expires within
+        // minutes, while logout happens whenever the user clicks it.
+        // RP-Initiated Logout 1.0 §2: "The OP SHOULD accept ID Tokens when
+        // the RP identified by the ID Token's aud claim and/or sid claim has
+        // a current session or had a recent session at the OP, even when the
+        // exp time has passed." Signature and issuer still prove the hint was
+        // issued by this OP.
         $validator = new Validator();
 
         try {
@@ -108,9 +125,18 @@ final class LogoutRequestHandler implements RequestHandlerInterface
                 InMemory::plainText($signingKey->getPublicKeyContents())
             ));
             $validator->assert($token, new IssuedBy($this->issuer));
-            $validator->assert($token, new StrictValidAt(SystemClock::fromUTC()));
         } catch (RequiredConstraintsViolated) {
             return $this->responseFactory->createResponse(403);
+        }
+
+        if ($this->maxHintAge !== null) {
+            $issuedAt = $token->claims()->get('iat');
+
+            if (! $issuedAt instanceof DateTimeImmutable
+                || $issuedAt->add($this->maxHintAge) < SystemClock::fromUTC()->now()
+            ) {
+                return $this->responseFactory->createResponse(403);
+            }
         }
 
         $audience = $token->claims()->get('aud', []);

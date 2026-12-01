@@ -101,6 +101,8 @@ $userInfoHandler = new UserInfoRequestHandler($resourceServer, $userRepository, 
 
 // GET /logout (RP-Initiated Logout)
 $logoutHandler = new LogoutRequestHandler($clientRepository, $signingKeyRepository, 'https://issuer.example.com', $responseFactory, $sessionHandler);
+// Optionally cap the hint's age by `iat` (expired hints are otherwise accepted, per RP-Initiated Logout 1.0 §2):
+// new LogoutRequestHandler(..., $sessionHandler, new DateInterval('P1D'));
 
 // POST /oauth2/revoke - mount behind ClientCredentialsMiddleware
 $revocationHandler = new TokenRevocationRequestHandler($clientRepository, $accessTokenRepository, $refreshTokenRepository, $encryptionKey, $responseFactory);

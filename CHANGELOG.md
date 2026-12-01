@@ -7,10 +7,15 @@ All notable changes to this project are documented here. This project follows [S
 ### Added
 
 - RS384/RS512 and ES256/ES384/ES512 signing keys (`Keys\SigningAlgorithm`). `IdTokenResponse` signs and `LogoutRequestHandler` verifies `id_token_hint` with the algorithm the key reports; `JwksFactory` publishes EC keys as `kty: EC` with `crv`/`x`/`y`. A key whose material doesn't match its algorithm now throws instead of being published.
+- `LogoutRequestHandler` takes an optional `?DateInterval $maxHintAge` (last constructor argument, default `null` = no limit). When set, an `id_token_hint` whose `iat` is older than that, or that has no `iat`, is rejected (403). Hints travel in query strings and leak via access logs and `Referer`; this bounds how long a leaked one stays usable.
 
 ### Changed
 
 - **BREAKING:** Minimum PHP version raised from 8.1 to 8.2. CI matrix updated to 8.2-8.4.
+
+### Fixed
+
+- `LogoutRequestHandler` no longer rejects an expired `id_token_hint` (403). id_tokens typically expire within minutes, so RP-Initiated Logout broke shortly after login; per RP-Initiated Logout 1.0 §2 the OP SHOULD accept them even when `exp` has passed. Signature and issuer are still verified.
 
 ## [1.0.0]
 
