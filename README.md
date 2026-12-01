@@ -79,6 +79,7 @@ use Charithar\OpenIDConnectServer\Discovery\DiscoveryDocument;
 use Charithar\OpenIDConnectServer\Discovery\DiscoveryRequestHandler;
 use Charithar\OpenIDConnectServer\Jwks\JwksFactory;
 use Charithar\OpenIDConnectServer\Jwks\JwksRequestHandler;
+use Charithar\OpenIDConnectServer\Keys\SigningAlgorithm;
 use Charithar\OpenIDConnectServer\UserInfo\UserInfoRequestHandler;
 use Charithar\OpenIDConnectServer\Logout\LogoutRequestHandler;
 use Charithar\OpenIDConnectServer\Revocation\TokenRevocationRequestHandler;
@@ -86,6 +87,19 @@ use Charithar\OpenIDConnectServer\Introspection\TokenIntrospectionRequestHandler
 use League\OAuth2\Server\ResourceServer;
 
 // GET /.well-known/openid-configuration
+$discoveryDocument = new DiscoveryDocument(
+    issuer: 'https://issuer.example.com',
+    authorizationEndpoint: 'https://issuer.example.com/oauth2/authorize',
+    tokenEndpoint: 'https://issuer.example.com/oauth2/token',
+    userinfoEndpoint: 'https://issuer.example.com/oauth2/userinfo',
+    jwksUri: 'https://issuer.example.com/.well-known/jwks.json',
+    scopesSupported: ['openid', 'profile', 'email', 'address', 'phone'],
+    claimsSupported: ['sub', 'name', 'email', 'email_verified'],
+    idTokenSigningAlgValuesSupported: SigningAlgorithm::valuesSupportedBy($signingKeyRepository),
+    endSessionEndpoint: 'https://issuer.example.com/logout',
+    revocationEndpoint: 'https://issuer.example.com/oauth2/revoke',
+    introspectionEndpoint: 'https://issuer.example.com/oauth2/introspect',
+);
 $discoveryHandler = new DiscoveryRequestHandler($discoveryDocument, $responseFactory);
 
 // GET /.well-known/jwks.json
@@ -121,11 +135,11 @@ $introspectionHandler = new TokenIntrospectionRequestHandler($clientRepository, 
 | `Keys\SigningKeyRepositoryInterface` | Supply one or more RSA or EC signing keys for id_token signing and JWKS, enabling `kid` rotation (RS256/384/512, ES256/384/512 - see Signing algorithms) |
 | `Entities\ClaimsAwareUserEntityInterface` | Your user entity: extends league's `UserEntityInterface`, adds `getClaims(): array` |
 | `Entities\ClaimsAwareClientEntityInterface` | Your client entity: extends league's `ClientEntityInterface`, adds `getPostLogoutRedirectUris(): array` |
-| `Logout\LogoutSessionHandlerInterface` | *(optional)* Hook for your own session teardown on RP-Initiated Logout; the request it gets carries the validated hint, its `sub` and the client id as `LogoutRequestHandler::ATTRIBUTE_*` attributes |
+| `Logout\LogoutSessionHandlerInterface` | *(optional)* Hook for your own session teardown on RP-Initiated Logout; the request it gets carries the validated hint, its `sub` and the client id as `LogoutRequestHandler::ATTRIBUTE_*` attributes. These identify who the hint was *issued to*, not who is calling (anyone holding a copy of a hint can use it), so be careful acting destructively on them alone |
 
 Plus league/oauth2-server's own repository interfaces (`ClientRepositoryInterface`, `AccessTokenRepositoryInterface`, `RefreshTokenRepositoryInterface`, `AuthCodeRepositoryInterface`, `ScopeRepositoryInterface`).
 
-## Not in scope (v1)
+## Not in scope
 
 Hybrid/implicit flow, id_token encryption (JWE), pairwise subject identifiers, a consent screen, dynamic client registration, and front/back-channel logout are deliberately not implemented. Authorization Code (with PKCE, via league's own support) and Refresh Token are the supported grants.
 
