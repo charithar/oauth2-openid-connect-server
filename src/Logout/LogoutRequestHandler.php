@@ -45,16 +45,24 @@ use function str_contains;
  * what the validated id_token_hint identified, as request attributes, so the
  * session handler can act on that user/client pair (e.g. revoke their refresh
  * tokens) even when no local session cookie reaches this endpoint.
+ * Those attributes describe who the hint was issued to, not who is calling:
+ * see LogoutSessionHandlerInterface::terminate() before acting on them.
  */
 final class LogoutRequestHandler implements RequestHandlerInterface
 {
     /**
      * The validated id_token_hint (Lcobucci\JWT\UnencryptedToken).
+     *
+     * Identifies who the hint was issued to, not who made the request; see
+     * LogoutSessionHandlerInterface::terminate().
      */
-    public const ATTRIBUTE_ID_TOKEN_HINT = 'oidc_id_token_hint';
+    public const ATTRIBUTE_ID_TOKEN_HINT = 'oidc_logout_id_token_hint';
 
     /**
      * `sub` of the validated id_token_hint (string), when present.
+     *
+     * The user the hint was issued to, not necessarily the caller; see
+     * LogoutSessionHandlerInterface::terminate().
      */
     public const ATTRIBUTE_SUBJECT = 'oidc_logout_subject';
 
