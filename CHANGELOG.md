@@ -4,6 +4,8 @@ All notable changes to this project are documented here. This project follows [S
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
 ### Added
 
 - `SigningAlgorithm::valuesSupportedBy(SigningKeyRepositoryInterface)` returns the distinct algorithms of the active keys, for `DiscoveryDocument`'s `id_token_signing_alg_values_supported`.
