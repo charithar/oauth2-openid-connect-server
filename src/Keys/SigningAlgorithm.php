@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Charithar\OpenIDConnectServer\Keys;
 
+use function array_unique;
+use function array_values;
+
 use Lcobucci\JWT\Signer;
 use Lcobucci\JWT\Signer\Ecdsa;
 use Lcobucci\JWT\Signer\Rsa;
@@ -34,6 +37,24 @@ enum SigningAlgorithm: string
             $key->getAlgorithm(),
             $key->getIdentifier()
         ));
+    }
+
+    /**
+     * The distinct algorithms of every active key, in key order: the value
+     * for DiscoveryDocument's id_token_signing_alg_values_supported, so
+     * discovery always advertises what IdTokenResponse actually signs with.
+     *
+     * @return list<string>
+     */
+    public static function valuesSupportedBy(SigningKeyRepositoryInterface $repository): array
+    {
+        $values = [];
+
+        foreach ($repository->getActiveKeys() as $key) {
+            $values[] = self::fromKey($key)->value;
+        }
+
+        return array_values(array_unique($values));
     }
 
     public function signer(): Signer
@@ -83,15 +104,15 @@ enum SigningAlgorithm: string
     /**
      * Byte length of one EC point coordinate: JWK `x`/`y` must be exactly
      * this long (RFC 7518 §6.2.1.2), including leading zero bytes OpenSSL
-     * strips.
+     * strips. Null for RSA.
      */
-    public function ecCoordinateLength(): int
+    public function ecCoordinateLength(): ?int
     {
         return match ($this) {
             self::ES256 => 32,
             self::ES384 => 48,
             self::ES512 => 66,
-            default => 0,
+            default => null,
         };
     }
 }

@@ -105,14 +105,17 @@ final class JwksFactory
         $x = $details['ec']['x'] ?? null;
         $y = $details['ec']['y'] ?? null;
 
-        if ($curveName !== $algorithm->opensslCurveName() || ! is_string($x) || ! is_string($y)) {
+        $curve = $algorithm->ecCurve();
+        $length = $algorithm->ecCoordinateLength();
+
+        if ($curve === null || $length === null
+            || $curveName !== $algorithm->opensslCurveName() || ! is_string($x) || ! is_string($y)
+        ) {
             throw self::keyTypeMismatch($key, $algorithm);
         }
 
-        $length = $algorithm->ecCoordinateLength();
-
         return [
-            'crv' => (string) $algorithm->ecCurve(),
+            'crv' => $curve,
             'x'   => self::base64UrlEncode(self::padCoordinate($x, $length)),
             'y'   => self::base64UrlEncode(self::padCoordinate($y, $length)),
         ];

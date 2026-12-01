@@ -131,7 +131,7 @@ Hybrid/implicit flow, id_token encryption (JWE), pairwise subject identifiers, a
 
 ## Signing algorithms
 
-`SigningKeyInterface::getAlgorithm()` selects how id_tokens are signed and what the JWKS publishes: `RS256`/`RS384`/`RS512` for an RSA key, `ES256`/`ES384`/`ES512` for an EC key on P-256/P-384/P-521. The signer is always taken from the key, never from a token's `alg` header, so an `id_token_hint` signed with anything else is rejected. `IdTokenResponse` and `JwksFactory` throw if a key reports an unsupported algorithm or its material doesn't match it (an RSA key advertised as `ES256`, a P-256 key as `ES384`). Pass the same algorithms to `DiscoveryDocument` as `id_token_signing_alg_values_supported` (default `['RS256']`). EdDSA is not supported.
+`SigningKeyInterface::getAlgorithm()` selects how id_tokens are signed and what the JWKS publishes: `RS256`/`RS384`/`RS512` for an RSA key, `ES256`/`ES384`/`ES512` for an EC key on P-256/P-384/P-521. The signer is always taken from the key, never from a token's `alg` header, so an `id_token_hint` signed with anything else is rejected. `IdTokenResponse` and `JwksFactory` throw if a key reports an unsupported algorithm or its material doesn't match it (an RSA key advertised as `ES256`, a P-256 key as `ES384`). Pass `SigningAlgorithm::valuesSupportedBy($signingKeyRepository)` to `DiscoveryDocument` as `idTokenSigningAlgValuesSupported` so discovery advertises the active keys' algorithms (the default, `['RS256']`, is only right for RS256-only deployments). EdDSA is not supported.
 
 ## Development
 

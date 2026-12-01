@@ -4,6 +4,14 @@ All notable changes to this project are documented here. This project follows [S
 
 ## [Unreleased]
 
+### Added
+
+- `SigningAlgorithm::valuesSupportedBy(SigningKeyRepositoryInterface)` returns the distinct algorithms of the active keys, for `DiscoveryDocument`'s `id_token_signing_alg_values_supported`.
+
+### Changed
+
+- `SigningAlgorithm::ecCoordinateLength()` returns `null` for RSA algorithms (was `0`).
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
