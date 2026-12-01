@@ -23,6 +23,11 @@ use DateTimeImmutable;
 use Laminas\Diactoros\Response;
 use Laminas\Diactoros\ResponseFactory;
 use Laminas\Diactoros\ServerRequest;
+use Lcobucci\JWT\Encoding\ChainedFormatter;
+use Lcobucci\JWT\Encoding\JoseEncoder;
+use Lcobucci\JWT\Signer\Key\InMemory;
+use Lcobucci\JWT\Signer\Rsa\Sha256;
+use Lcobucci\JWT\Token\Builder;
 use PHPUnit\Framework\TestCase;
 
 final class LogoutRequestHandlerTest extends TestCase
@@ -55,6 +60,101 @@ final class LogoutRequestHandlerTest extends TestCase
         $body = json_decode((string) $idTokenResponse->generateHttpResponse(new Response())->getBody(), true);
 
         return $body['id_token'];
+    }
+
+    /**
+     * Hand-built hint, for control over `iat` (IdTokenResponse always stamps
+     * the current time). Null $issuedAt omits the claim entirely.
+     */
+    private function buildIdTokenHint(FixtureSigningKey $signingKey, string $clientId, ?DateTimeImmutable $issuedAt): string
+    {
+        $builder = (new Builder(new JoseEncoder(), ChainedFormatter::default()))
+            ->withHeader('kid', $signingKey->getIdentifier())
+            ->issuedBy(self::ISSUER)
+            ->permittedFor($clientId)
+            ->relatedTo('user-1');
+
+        if ($issuedAt !== null) {
+            $builder = $builder->issuedAt($issuedAt);
+        }
+
+        return $builder
+            ->getToken(new Sha256(), InMemory::plainText($signingKey->getPrivateKeyContents()))
+            ->toString();
+    }
+
+    /**
+     * @return array{LogoutRequestHandler, SpyLogoutSessionHandler}
+     */
+    private function handlerWithMaxHintAge(FixtureSigningKey $signingKey, ?DateInterval $maxHintAge): array
+    {
+        $clients = new InMemoryClientRepository();
+        $clients->add(new FixtureClient('client-1', 'https://client.example.com/callback', true, ['https://client.example.com/logged-out']));
+
+        $sessionHandler = new SpyLogoutSessionHandler();
+
+        $handler = new LogoutRequestHandler(
+            $clients,
+            new InMemorySigningKeyRepository($signingKey),
+            self::ISSUER,
+            new ResponseFactory(),
+            $sessionHandler,
+            $maxHintAge
+        );
+
+        return [$handler, $sessionHandler];
+    }
+
+    public function testOldHintIsAcceptedWithoutMaxHintAge(): void
+    {
+        $signingKey = new FixtureSigningKey('kid-1');
+        [$handler, $sessionHandler] = $this->handlerWithMaxHintAge($signingKey, null);
+
+        $response = $handler->handle(new ServerRequest(queryParams: [
+            'id_token_hint' => $this->buildIdTokenHint($signingKey, 'client-1', new DateTimeImmutable('-30 days')),
+        ]));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($sessionHandler->wasTerminated());
+    }
+
+    public function testHintWithinMaxHintAgeIsAccepted(): void
+    {
+        $signingKey = new FixtureSigningKey('kid-1');
+        [$handler, $sessionHandler] = $this->handlerWithMaxHintAge($signingKey, new DateInterval('P1D'));
+
+        $response = $handler->handle(new ServerRequest(queryParams: [
+            'id_token_hint' => $this->buildIdTokenHint($signingKey, 'client-1', new DateTimeImmutable('-1 hour')),
+        ]));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($sessionHandler->wasTerminated());
+    }
+
+    public function testHintOlderThanMaxHintAgeIsRejected(): void
+    {
+        $signingKey = new FixtureSigningKey('kid-1');
+        [$handler, $sessionHandler] = $this->handlerWithMaxHintAge($signingKey, new DateInterval('P1D'));
+
+        $response = $handler->handle(new ServerRequest(queryParams: [
+            'id_token_hint' => $this->buildIdTokenHint($signingKey, 'client-1', new DateTimeImmutable('-2 days')),
+        ]));
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertFalse($sessionHandler->wasTerminated());
+    }
+
+    public function testHintWithoutIatIsRejectedWhenMaxHintAgeIsSet(): void
+    {
+        $signingKey = new FixtureSigningKey('kid-1');
+        [$handler, $sessionHandler] = $this->handlerWithMaxHintAge($signingKey, new DateInterval('P1D'));
+
+        $response = $handler->handle(new ServerRequest(queryParams: [
+            'id_token_hint' => $this->buildIdTokenHint($signingKey, 'client-1', null),
+        ]));
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertFalse($sessionHandler->wasTerminated());
     }
 
     public function testMissingIdTokenHintIsRejected(): void

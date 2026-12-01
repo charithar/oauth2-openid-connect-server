@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project follows [S
 
 ## [Unreleased]
 
+### Added
+
+- `LogoutRequestHandler` takes an optional `?DateInterval $maxHintAge` (last constructor argument, default `null` = no limit). When set, an `id_token_hint` whose `iat` is older than that, or that has no `iat`, is rejected (403). Hints travel in query strings and leak via access logs and `Referer`; this bounds how long a leaked one stays usable.
+
 ### Fixed
 
 - `LogoutRequestHandler` no longer rejects an expired `id_token_hint` (403). id_tokens typically expire within minutes, so RP-Initiated Logout broke shortly after login; per RP-Initiated Logout 1.0 §2 the OP SHOULD accept them even when `exp` has passed. Signature and issuer are still verified.
