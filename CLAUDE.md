@@ -55,7 +55,7 @@ composer cs-check    # PHP-CS-Fixer, dry-run
 composer cs-fix      # PHP-CS-Fixer, apply
 ```
 
-CI (`.github/workflows/ci.yml`) runs all three across a PHP 8.2-8.4 matrix on every push/PR to `main`/`dev`, via `composer update` (no committed lockfile - this is a library, consumers resolve their own versions). Because of that, **anything used directly in this library's own source must be a direct `require`**, not relied on transitively - `lcobucci/clock` was added as a direct dependency for exactly this reason (it's used directly for `SystemClock::fromUTC()` in the Introspection handler, but is only pulled in transitively via `league/oauth2-server`, not `lcobucci/jwt`, so a from-scratch CI resolution isn't guaranteed to keep bringing it in).
+CI (`.github/workflows/ci.yml`) runs all three across a PHP 8.2-8.4 matrix on every push/PR to `main`/`dev`, via `composer update` (no committed lockfile - this is a library, consumers resolve their own versions). Because of that, **anything used directly in this library's own source must be a direct `require`**, not relied on transitively - `lcobucci/clock` was added as a direct dependency for exactly this reason (it's used directly for `SystemClock::fromUTC()` in the Introspection handler and for the Logout handler's optional `$maxHintAge` check, but is only pulled in transitively via `league/oauth2-server`, not `lcobucci/jwt`, so a from-scratch CI resolution isn't guaranteed to keep bringing it in).
 
 ## Repo state
 
